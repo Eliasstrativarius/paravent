@@ -54,8 +54,7 @@ Dans les réglages, tu peux aussi :
 - les téléphones, les adresses mail, les comptes de réseaux sociaux (@…) et les adresses de sites web ;
 - les dates et lieux de naissance ;
 - les numéros de sécurité sociale, IBAN, cartes bancaires, numéros de dossier, de client, SIRET ;
-- le nom de l'auteur caché dans les propriétés d'un fichier Word, PowerPoint ou Excel ;
-- dans Word, les commentaires et le nom des personnes qui les ont laissés.
+- dans Word, PowerPoint et Excel : les commentaires, le nom et le mail des personnes qui les ont laissés, et le nom de l'auteur caché dans les propriétés du fichier. Les auteurs deviennent « Auteur 1 », « Auteur 2 », et leur vrai nom ne revient pas ensuite.
 
 ## Ce qu'il ne fait pas
 
@@ -66,7 +65,7 @@ Dans les réglages, tu peux aussi :
 - Il peut rater un prénom ou un nom peu courant, surtout étranger, écrit sans « Mme » ni « M. » devant, un nom de famille seul, un surnom, un nom écrit en minuscules. Il peut aussi cacher un mot pour rien. C'est pour ça qu'il y a l'étape « Vérifie », et qu'il faut relire la copie.
 - Il ne reconnaît ni une rue sans numéro, ni une ville sans code postal, ni une plaque d'immatriculation : ajoute-les à la main.
 - Dans Excel, il traite le texte des cellules. Un téléphone tapé comme un nombre, le nom des onglets, l'en-tête et le pied de page restent visibles.
-- Les commentaires récents d'Excel et de PowerPoint restent dans la copie, avec le nom et parfois le mail de leur auteur : supprime-les avant. Le modèle des diapositives (le « masque ») n'est pas traité non plus.
+- Dans PowerPoint, le texte écrit dans le modèle des diapositives (le « masque ») reste visible.
 
 ## Est-ce que c'est vraiment privé ?
 

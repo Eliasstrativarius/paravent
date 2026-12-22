@@ -14,7 +14,7 @@ Avant de donner un document à une IA, Paravent remplace les noms, les adresses,
 - un nom de famille seul, un surnom, un nom en minuscules ;
 - une rue sans numéro, une ville sans code postal, une plaque d'immatriculation ;
 - dans Excel, un téléphone tapé comme un nombre, le nom des onglets, l'en-tête et le pied de page ;
-- dans Excel et PowerPoint, les commentaires et le nom de leurs auteurs : supprime-les avant ;
+- dans PowerPoint, le texte écrit dans le modèle des diapositives (le « masque ») ;
 - le texte des images et des documents scannés.
 
 Quand il a raté un nom dans le texte, tape-le dans la case « Il en manque ? » pour le cacher à son tour.

@@ -305,8 +305,7 @@ footer .marque{font-family:var(--serif);font-style:italic;color:var(--encre)}
 <li>les téléphones, les adresses mail, les comptes de réseaux sociaux (@…) et les adresses de sites web ;</li>
 <li>les dates et lieux de naissance ;</li>
 <li>les numéros de sécurité sociale, IBAN, cartes bancaires, numéros de dossier, de client, SIRET ;</li>
-<li>le nom de l'auteur caché dans les propriétés d'un fichier Word, PowerPoint ou Excel ;</li>
-<li>dans Word, les commentaires et le nom des personnes qui les ont laissés.</li>
+<li>dans Word, PowerPoint et Excel : les commentaires, le nom et le mail des personnes qui les ont laissés, et le nom de l'auteur caché dans les propriétés du fichier. Les auteurs deviennent « Auteur 1 », « Auteur 2 », et leur vrai nom ne revient pas ensuite.</li>
 </ul>
 <h2 style="margin-top:22px">Ce qu'il ne fait pas</h2>
 <ul>
@@ -317,7 +316,7 @@ footer .marque{font-family:var(--serif);font-style:italic;color:var(--encre)}
 <li>Il peut rater un prénom ou un nom peu courant, surtout étranger, écrit sans « Mme » ni « M. » devant, un nom de famille seul, un surnom, un nom écrit en minuscules. Il peut aussi cacher un mot pour rien. C'est pour ça qu'il y a l'étape « Vérifie », et qu'il faut relire la copie.</li>
 <li>Il ne reconnaît ni une rue sans numéro, ni une ville sans code postal, ni une plaque d'immatriculation : ajoute-les à la main.</li>
 <li>Dans Excel, il traite le texte des cellules. Un téléphone tapé comme un nombre, le nom des onglets, l'en-tête et le pied de page restent visibles.</li>
-<li>Les commentaires récents d'Excel et de PowerPoint restent dans la copie, avec le nom et parfois le mail de leur auteur : supprime-les avant. Le modèle des diapositives (le « masque ») n'est pas traité non plus.</li>
+<li>Dans PowerPoint, le texte écrit dans le modèle des diapositives (le « masque ») reste visible.</li>
 </ul>
 <h2 style="margin-top:22px">Est-ce que c'est vraiment privé ?</h2>
 <p>Oui. La page fonctionne entièrement dans ton navigateur, sur ton ordinateur, et un verrou lui interdit toute connexion. Pour vérifier, coupe le wifi : tout marche pareil.</p>
@@ -936,6 +935,8 @@ CEDEX Cedex SARL SAS SASU EURL SA SCI SNC IBAN BIC RIB SIRET SIREN TVA RGPD CNIL
     w: 'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
     a: 'http://schemas.openxmlformats.org/drawingml/2006/main',
     s: 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+    p: 'http://schemas.openxmlformats.org/presentationml/2006/main',
+    tc: 'http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments',
     xml: 'http://www.w3.org/XML/1998/namespace',
   };
   const FORMATS = {
@@ -944,14 +945,16 @@ CEDEX Cedex SARL SAS SASU EURL SA SCI SNC IBAN BIC RIB SIRET SIREN TVA RGPD CNIL
       paras: [[NS.w, 'p'], [NS.a, 'p']], textes: [[NS.w, 't'], [NS.w, 'delText'], [NS.a, 't']], seps: [[NS.w, 'tab'], [NS.w, 'br'], [NS.w, 'cr'], [NS.a, 'br']], instr: [NS.w, 'instrText'],
     },
     pptx: {
-      parts: /^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+|diagrams\/data\d+|diagrams\/drawing\d+|charts\/chart\d+)\.xml$/,
-      paras: [[NS.a, 'p']], textes: [[NS.a, 't']], seps: [[NS.a, 'br']],
+      parts: /^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+|diagrams\/data\d+|diagrams\/drawing\d+|charts\/chart\d+|comments\/[^/]+)\.xml$/,
+      paras: [[NS.a, 'p'], [NS.p, 'cm']], textes: [[NS.a, 't'], [NS.p, 'text']], seps: [[NS.a, 'br']],
     },
     xlsx: {
-      parts: /^xl\/(sharedStrings|worksheets\/sheet\d+|comments\d+)\.xml$/,
-      paras: [[NS.s, 'si'], [NS.s, 'is'], [NS.s, 'text']], textes: [[NS.s, 't']], seps: [],
+      parts: /^xl\/(sharedStrings|worksheets\/sheet\d+|comments\d+|comments\/[^/]+|threadedComments\/[^/]+)\.xml$/,
+      paras: [[NS.s, 'si'], [NS.s, 'is'], [NS.s, 'text'], [NS.tc, 'threadedComment']], textes: [[NS.s, 't'], [NS.tc, 'text']], seps: [],
     },
   };
+  // Annuaires où Office garde le nom et le mail des auteurs (commentaires, modifications)
+  const ANNUAIRES = /^(ppt\/(commentAuthors|authors|changesInfos\/[^/]+)|xl\/persons\/[^/]+)\.xml$/;
   const ACCEPTES = ['docx', 'pptx', 'xlsx', 'txt', 'pdf', 'md', 'csv'];
 
   // ---------- Réglages (gardés dans ce navigateur seulement) ----------
@@ -989,23 +992,47 @@ CEDEX Cedex SARL SAS SASU EURL SA SCI SNC IBAN BIC RIB SIRET SIREN TVA RGPD CNIL
     return out;
   }
 
+  // Noms écrits dans les annuaires d'auteurs
+  function nomsAuteurs(xml) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    return [...doc.getElementsByTagName('*')].flatMap((el) => ['displayName', 'name', 'w15:author'].map((a) => (el.getAttribute(a) || '').trim())).filter((n) => n.length >= 3);
+  }
+  // « @Marie Exemple » : on retire le @ pour que le nom soit reconnu en entier. Renvoie les noms trouvés.
+  function detacherMentions(doc, fmt, auteurs) {
+    const vus = new Set();
+    for (let encore = true; encore;) {
+      encore = false;
+      for (const p of paragraphes(doc, fmt)) for (const nom of auteurs) {
+        const i = p.texte.toLowerCase().indexOf('@' + nom.toLowerCase());
+        const seg = i < 0 ? null : p.segs.find((x) => x.node && i >= x.s && i < x.e);
+        if (!seg) continue;
+        const t = seg.node.textContent;
+        seg.node.textContent = t.slice(0, i - seg.s) + t.slice(i - seg.s + 1);
+        vus.add(nom); encore = true; break;
+      }
+    }
+    return vus;
+  }
+
   async function ouvrirOffice(buf, type) {
     const zip = await JSZip.loadAsync(buf);
     const fmt = FORMATS[type];
-    const parts = [];
+    const parts = [], auteurs = new Set(), mentions = new Set();
+    for (const nom of Object.keys(zip.files)) if (ANNUAIRES.test(nom) || nom === 'word/people.xml') for (const n of nomsAuteurs(await zip.file(nom).async('string'))) auteurs.add(n);
     const rang = (n) => (/^(word\/document|ppt\/slides\/|xl\/sharedStrings)/.test(n) ? 0 : /notes|header|footer/.test(n) ? 1 : 2);
     for (const nom of Object.keys(zip.files).sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'fr', { numeric: true }))) {
       if (!fmt.parts.test(nom)) continue;
       const src = await zip.file(nom).async('string');
       const doc = new DOMParser().parseFromString(src, 'application/xml');
       if (doc.getElementsByTagName('parsererror').length) continue;
+      if (auteurs.size) for (const n of detacherMentions(doc, fmt, auteurs)) mentions.add(n);
       parts.push({ nom, doc, decl: /^\s*<\?xml[^>]*\?>/.exec(src)?.[0] || '', paras: paragraphes(doc, fmt) });
     }
     const meta = {};
     for (const nom of ['docProps/core.xml', 'docProps/app.xml']) if (zip.file(nom)) meta[nom] = await zip.file(nom).async('string');
     let rels = {};
     for (const nom of Object.keys(zip.files)) if (/_rels\/.*\.rels$/.test(nom)) rels[nom] = await zip.file(nom).async('string');
-    return { zip, parts, meta, rels };
+    return { zip, parts, meta, rels, mentions };
   }
 
   // ---------- PDF : on garde la page telle quelle ----------
@@ -1199,6 +1226,8 @@ CEDEX Cedex SARL SAS SASU EURL SA SCI SNC IBAN BIC RIB SIRET SIREN TVA RGPD CNIL
         n += appliquerAuxSegments(avant, p.segs, r);
         if (apercu.length < 400) apercu.push([avant, remplacerChaine(avant, () => r.map((x) => ({ s: x.s, e: x.e, repl: x.repl })))]);
       }
+      // la position des mentions ne correspond plus au texte codé : Excel refuserait le fichier
+      if (anonymiser) for (const m of [...part.doc.getElementsByTagNameNS(NS.tc, 'mentions')]) m.remove();
       let xml = new XMLSerializer().serializeToString(part.doc);
       if (part.decl && !xml.startsWith('<?xml')) xml = part.decl + (part.decl.endsWith('\n') ? '' : '\n') + xml;
       if (anonymiser) xml = nettoyerAuteurs(xml, part.nom);
@@ -1224,7 +1253,7 @@ CEDEX Cedex SARL SAS SASU EURL SA SCI SNC IBAN BIC RIB SIRET SIREN TVA RGPD CNIL
       }
       if (office.meta['docProps/app.xml']) zip.file('docProps/app.xml', office.meta['docProps/app.xml'].replace(/(<(Company|Manager)>)[\s\S]*?(<\/\2>)/g, '$1$3'));
       for (const nom of Object.keys(zip.files)) {
-        if (/^(word\/people\.xml|ppt\/commentAuthors\.xml|xl\/comments\d+\.xml|word\/comments\.xml)$/.test(nom) && !office.parts.some((p) => p.nom === nom)) {
+        if ((ANNUAIRES.test(nom) || /^(word\/people\.xml|xl\/comments\d+\.xml|word\/comments\.xml)$/.test(nom)) && !office.parts.some((p) => p.nom === nom)) {
           zip.file(nom, nettoyerAuteurs(await zip.file(nom).async('string'), nom));
         }
       }
@@ -1233,10 +1262,24 @@ CEDEX Cedex SARL SAS SASU EURL SA SCI SNC IBAN BIC RIB SIRET SIREN TVA RGPD CNIL
     const blob = await zip.generateAsync({ type: 'blob', mimeType: mime, compression: 'DEFLATE' });
     return { blob, n, apercu };
   }
+  // Un numéro à la place de chaque auteur ; le même auteur garde le même numéro
+  function coderAnnuaire(xml) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml'), numeros = new Map();
+    for (const el of [...doc.getElementsByTagName('*')]) {
+      const qui = ['displayName', 'name', 'userId'].map((a) => el.getAttribute(a)).find(Boolean);
+      if (!qui) continue;
+      if (!numeros.has(qui)) numeros.set(qui, 'Auteur ' + (numeros.size + 1));
+      for (const a of ['displayName', 'name', 'userId']) if (el.hasAttribute(a)) el.setAttribute(a, numeros.get(qui));
+      if (el.hasAttribute('initials')) el.setAttribute('initials', 'A');
+      if (el.hasAttribute('providerId')) el.setAttribute('providerId', 'None');
+    }
+    const out = new XMLSerializer().serializeToString(doc), decl = /^\s*<\?xml[^>]*\?>/.exec(xml)?.[0] || '';
+    return decl && !out.startsWith('<?xml') ? decl + '\n' + out : out;
+  }
   function nettoyerAuteurs(xml, nom) {
+    if (ANNUAIRES.test(nom)) return coderAnnuaire(xml);
     xml = xml.replace(/\b(w:author|w15:author|w15:userId)="[^"]*"/g, '$1="Auteur"').replace(/\bw:initials="[^"]*"/g, 'w:initials="A"');
-    if (/commentAuthors/.test(nom)) xml = xml.replace(/\b(name)="[^"]*"/g, '$1="Auteur"').replace(/\b(initials)="[^"]*"/g, '$1="A"');
-    if (/^xl\/comments/.test(nom)) xml = xml.replace(/<author>[\s\S]*?<\/author>/g, '<author>Auteur</author>');
+    if (/^xl\/comments/.test(nom)) xml = xml.replace(/<author\b[^>]*>([\s\S]*?)<\/author>/g, (a, v) => (/^tc=\{[0-9A-F-]+\}$/i.test(v) ? a : '<author>Auteur</author>')); // « tc={…} » : lien interne d'Excel, sans nom
     return xml;
   }
 
@@ -1329,6 +1372,12 @@ CEDEX Cedex SARL SAS SASU EURL SA SCI SNC IBAN BIC RIB SIRET SIREN TVA RGPD CNIL
     for (const f of etat.fichiers) if (!f.erreur) for (const tx of f.textes) tous.push(...window.Moteur.detecter(tx, o));
     const jamais = o.jamais.map((x) => x.toLowerCase());
     for (const f of etat.fichiers) if (!f.erreur) tous.push(...window.Moteur.detecterEtiquettes(f.textes.join('\n')).filter((d) => !jamais.includes(d.valeur.toLowerCase())));
+    for (const f of etat.fichiers) if (!f.erreur && f.office) for (const nom of f.office.mentions) {
+      if (jamais.includes(nom.toLowerCase())) continue;
+      const mots = nom.split(/\s+/), connus = mots.filter((x) => window.Moteur.estPrenom(x));
+      const prenoms = mots.length < 2 ? [] : connus.length && connus.length < mots.length ? connus : [mots[0]];
+      tous.push({ type: 'PERSONNE', valeur: nom, s: 0, e: nom.length, prenoms, noms: mots.filter((x) => !prenoms.includes(x)) });
+    }
     t.ingerer(tous);
     for (const v of o.toujours) if (v.trim().length >= 2 && !t.entrees.some((e) => e.manuel && [...e.variantes].some((x) => x.toLowerCase() === v.trim().toLowerCase()))) { const en = t.nouvelle('AUTRE', v.trim()); en.manuel = true; }
     t.compiler();
