@@ -33,4 +33,8 @@ La suite est expliquée à l'écran, et en détail dans le [mode d'emploi](MODE_
 
 JSZip 3.10.2 (licence MIT), pdf.js 3.11.174 de Mozilla (licence Apache 2.0) et pdf-lib 1.17.1 (licence MIT). Leurs licences complètes sont dans [LICENCES_BIBLIOTHEQUES.md](LICENCES_BIBLIOTHEQUES.md).
 
+## Licence
+
+Paravent est sous [licence MIT](LICENSE) : tu peux l'utiliser, le copier et le modifier librement, sans garantie.
+
 Créé par Céline, Mycélium.
